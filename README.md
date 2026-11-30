@@ -6,7 +6,7 @@ A comptime, zero-allocation, serializable state-machine library for [labelle](ht
 
 ## Status
 
-**v0.1.0 — preview.** Depends on [labelle-cli plugin manifest support](https://github.com/labelle-toolkit/labelle-cli/pull/121) (in review). Once that lands, labelle-fsm can be declared as a plugin in any game's `project.labelle`.
+**v0.6.0 — preview.** Requires Zig 0.17.1 and labelle-core v3.0.0 (the Zig 0.16 line stays on the `zig-0.16` branch, last release v0.5.0). Depends on [labelle-cli plugin manifest support](https://github.com/labelle-toolkit/labelle-cli/pull/121) (in review). Once that lands, labelle-fsm can be declared as a plugin in any game's `project.labelle`.
 
 ## Why this exists
 
@@ -22,7 +22,7 @@ Once labelle-cli with plugin manifest support is released, declare the plugin in
 .plugins = .{
     .{ .name = "fsm", .repo = "local:../labelle-fsm" },
     // or, eventually:
-    // .{ .name = "fsm", .repo = "https://github.com/labelle-toolkit/labelle-fsm", .version = "0.1.0" },
+    // .{ .name = "fsm", .repo = "https://github.com/labelle-toolkit/labelle-fsm", .version = "0.6.0" },
 },
 ```
 
