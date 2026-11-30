@@ -83,7 +83,7 @@ pub fn Define(comptime Context: type, comptime spec: anytype) type {
 /// `Define` form (state and event declared inside the spec), not this
 /// helper — `BuildFor` is kept for the component-as-introspection-source
 /// pattern where some external generic system wants to walk
-/// `@typeInfo(Component).@"struct".fields` to discover the State enum
+/// `@typeInfo(Component).@"struct".field_names` to discover the State enum
 /// uniformly across many component types.
 pub fn BuildFor(
     comptime ComponentT: type,
@@ -109,10 +109,10 @@ fn assertOnlyKnownFields(
     comptime context: []const u8,
 ) void {
     const T = @TypeOf(value);
-    inline for (@typeInfo(T).@"struct".fields) |f| {
+    inline for (@typeInfo(T).@"struct".field_names) |field_name| {
         var ok = false;
         inline for (allowed) |name| {
-            if (comptime std.mem.eql(u8, f.name, name)) {
+            if (comptime std.mem.eql(u8, field_name, name)) {
                 ok = true;
             }
         }
@@ -121,7 +121,7 @@ fn assertOnlyKnownFields(
             inline for (allowed, 0..) |name, i| {
                 allowed_list = allowed_list ++ (if (i == 0) "" else ", ") ++ name;
             }
-            @compileError("unknown field ." ++ f.name ++ " in " ++ context ++
+            @compileError("unknown field ." ++ field_name ++ " in " ++ context ++
                 "; allowed fields: " ++ allowed_list);
         }
     }
@@ -129,14 +129,15 @@ fn assertOnlyKnownFields(
 
 /// Comptime-assert that every tag value of `EnumT` equals its
 /// declaration index. The dispatch tables use raw arrays of size
-/// `enum.fields.len` indexed by `@intFromEnum(...)`, so a sparse or
+/// `enum.field_names.len` indexed by `@backingInt(...)`, so a sparse or
 /// custom-valued enum would index out of bounds.
 fn assertDenseEnum(comptime EnumT: type, comptime role: []const u8) void {
-    inline for (@typeInfo(EnumT).@"enum".fields, 0..) |f, i| {
-        if (f.value != i) {
+    const info = @typeInfo(EnumT).@"enum";
+    inline for (info.field_names, info.field_values, 0..) |name, value, i| {
+        if (value != i) {
             @compileError(role ++ " (" ++ @typeName(EnumT) ++
-                ") must be a dense zero-based enum; ." ++ f.name ++
-                " has tag value " ++ std.fmt.comptimePrint("{d}", .{f.value}) ++
+                ") must be a dense zero-based enum; ." ++ name ++
+                " has tag value " ++ std.fmt.comptimePrint("{d}", .{value}) ++
                 " but declaration index is " ++ std.fmt.comptimePrint("{d}", .{i}) ++
                 ". Declare states with plain `enum { … }` (no explicit values).");
         }
@@ -149,12 +150,11 @@ fn assertDenseEnum(comptime EnumT: type, comptime role: []const u8) void {
 /// lack defaults). Errors with a clear message if the field is missing
 /// or has no default.
 fn readComptimeFieldDefault(comptime ComponentT: type, comptime name: []const u8) type {
-    inline for (@typeInfo(ComponentT).@"struct".fields) |f| {
-        if (comptime std.mem.eql(u8, f.name, name)) {
-            const dp = f.default_value_ptr orelse @compileError(@typeName(ComponentT) ++
+    const info = @typeInfo(ComponentT).@"struct";
+    inline for (info.field_names, info.field_types, info.field_attrs) |field_name, FieldT, attrs| {
+        if (comptime std.mem.eql(u8, field_name, name)) {
+            return attrs.defaultValue(FieldT) orelse @compileError(@typeName(ComponentT) ++
                 ".\"" ++ name ++ "\" must have a default value");
-            const typed: *const f.type = @ptrCast(@alignCast(dp));
-            return typed.*;
         }
     }
     @compileError(@typeName(ComponentT) ++
@@ -174,7 +174,7 @@ pub fn Build(
         @compileError("Event must be an enum type, got " ++ @typeName(Event));
     }
     // v2 uses raw `[state_count][event_count]` arrays indexed by
-    // `@intFromEnum(...)`. That's only safe when tag values are dense
+    // `@backingInt(...)`. That's only safe when tag values are dense
     // and zero-based, which is the default for plain `enum { ... }`
     // declarations. Reject sparse / custom-valued enums at comptime
     // with a clear message rather than letting them silently index
@@ -182,8 +182,8 @@ pub fn Build(
     assertDenseEnum(State, "State");
     assertDenseEnum(Event, "Event");
 
-    const state_count = @typeInfo(State).@"enum".fields.len;
-    const event_count = @typeInfo(Event).@"enum".fields.len;
+    const state_count = @typeInfo(State).@"enum".field_names.len;
+    const event_count = @typeInfo(Event).@"enum".field_names.len;
     const EventSet = std.EnumSet(Event);
 
     const Guard = *const fn (ctx: Context) bool;
@@ -221,9 +221,10 @@ pub fn Build(
 
         // Exhaustiveness: every State variant must have a config.
         const states_type = @TypeOf(spec.states);
-        for (@typeInfo(State).@"enum".fields) |sf| {
-            if (!@hasField(states_type, sf.name)) {
-                @compileError("missing state config for ." ++ sf.name ++
+        const state_info = @typeInfo(State).@"enum";
+        for (state_info.field_names) |state_name| {
+            if (!@hasField(states_type, state_name)) {
+                @compileError("missing state config for ." ++ state_name ++
                     " in .states (use `.{}` for an empty config)");
             }
         }
@@ -233,31 +234,29 @@ pub fn Build(
         // stale state names left over from a refactor — without this
         // they'd silently compile (because all real variants are also
         // present) and the typo'd block would never fire.
-        for (@typeInfo(states_type).@"struct".fields) |spec_field| {
+        for (@typeInfo(states_type).@"struct".field_names) |spec_field_name| {
             var found = false;
-            for (@typeInfo(State).@"enum".fields) |sf| {
-                if (std.mem.eql(u8, spec_field.name, sf.name)) {
+            for (state_info.field_names) |state_name| {
+                if (std.mem.eql(u8, spec_field_name, state_name)) {
                     found = true;
                     break;
                 }
             }
             if (!found) {
-                @compileError("unknown state ." ++ spec_field.name ++
+                @compileError("unknown state ." ++ spec_field_name ++
                     " in `.states` — not a variant of " ++ @typeName(State));
             }
         }
 
-        var permits: [state_count][event_count]?Permit =
-            .{.{null} ** event_count} ** state_count;
-        var autos: [state_count][]const Auto = .{&.{}} ** state_count;
+        var permits: [state_count][event_count]?Permit = @splat(@splat(null));
+        var autos: [state_count][]const Auto = @splat(&.{});
         var actions: [state_count]StateActions =
-            .{StateActions{ .on_entry = null, .on_exit = null }} ** state_count;
-        var ignored: [state_count]EventSet = .{EventSet.initEmpty()} ** state_count;
-        var accepted: [state_count]EventSet = .{EventSet.initEmpty()} ** state_count;
+            @splat(.{ .on_entry = null, .on_exit = null });
+        var ignored: [state_count]EventSet = @splat(.empty);
+        var accepted: [state_count]EventSet = @splat(.empty);
 
-        for (@typeInfo(State).@"enum".fields) |sf| {
-            const si = sf.value;
-            const cfg = @field(spec.states, sf.name);
+        for (state_info.field_names, state_info.field_values) |state_name, si| {
+            const cfg = @field(spec.states, state_name);
             const cfg_t = @TypeOf(cfg);
 
             // Reject typo'd field names in the state config. The most
@@ -267,7 +266,7 @@ pub fn Build(
             assertOnlyKnownFields(
                 cfg,
                 &.{ "on_entry", "on_exit", "permit", "auto", "ignore" },
-                "state config for ." ++ sf.name,
+                "state config for ." ++ state_name,
             );
 
             // ── on_entry / on_exit (per-state) ──
@@ -281,10 +280,10 @@ pub fn Build(
             // ── permit ──
             if (@hasField(cfg_t, "permit")) {
                 const permit_tup = cfg.permit;
-                const permit_fields = @typeInfo(@TypeOf(permit_tup)).@"struct".fields;
+                const permit_fields = @typeInfo(@TypeOf(permit_tup)).@"struct".field_names;
                 for (permit_fields, 0..) |_, i| {
                     const entry = permit_tup[i];
-                    const entry_fields = @typeInfo(@TypeOf(entry)).@"struct".fields;
+                    const entry_fields = @typeInfo(@TypeOf(entry)).@"struct".field_names;
                     if (entry_fields.len < 2 or entry_fields.len > 3) {
                         @compileError("permit entry must be `.{ event, dest }` or " ++
                             "`.{ event, dest, opts }` (2 or 3 elements), got " ++
@@ -292,10 +291,10 @@ pub fn Build(
                     }
                     const event: Event = entry[0];
                     const dest: State = entry[1];
-                    const ei = @intFromEnum(event);
+                    const ei = @backingInt(event);
 
                     if (permits[si][ei] != null) {
-                        @compileError("duplicate permit for ." ++ sf.name ++
+                        @compileError("duplicate permit for ." ++ state_name ++
                             " on ." ++ @tagName(event));
                     }
 
@@ -312,7 +311,7 @@ pub fn Build(
                         assertOnlyKnownFields(
                             extra,
                             &.{ "guard", "on_exit", "on_enter" },
-                            "permit opts for ." ++ sf.name ++ " on ." ++ @tagName(event),
+                            "permit opts for ." ++ state_name ++ " on ." ++ @tagName(event),
                         );
                         if (@hasField(ExtraT, "guard")) guard = extra.guard;
                         if (@hasField(ExtraT, "on_exit")) tr_on_exit = extra.on_exit;
@@ -332,10 +331,10 @@ pub fn Build(
             // ── auto (polled / guard-only) ──
             if (@hasField(cfg_t, "auto")) {
                 const auto_tup = cfg.auto;
-                const auto_fields = @typeInfo(@TypeOf(auto_tup)).@"struct".fields;
+                const auto_fields = @typeInfo(@TypeOf(auto_tup)).@"struct".field_names;
                 for (auto_fields, 0..) |_, i| {
                     const entry = auto_tup[i];
-                    const entry_fields = @typeInfo(@TypeOf(entry)).@"struct".fields;
+                    const entry_fields = @typeInfo(@TypeOf(entry)).@"struct".field_names;
                     if (entry_fields.len < 2 or entry_fields.len > 3) {
                         @compileError("auto entry must be `.{ guard, dest }` or " ++
                             "`.{ guard, dest, opts }` (2 or 3 elements), got " ++
@@ -356,7 +355,7 @@ pub fn Build(
                         assertOnlyKnownFields(
                             extra,
                             &.{ "on_exit", "on_enter" },
-                            "auto opts for ." ++ sf.name,
+                            "auto opts for ." ++ state_name,
                         );
                         if (@hasField(ExtraT, "on_exit")) tr_on_exit = extra.on_exit;
                         if (@hasField(ExtraT, "on_enter")) tr_on_enter = extra.on_enter;
@@ -374,11 +373,11 @@ pub fn Build(
             // ── ignore ──
             if (@hasField(cfg_t, "ignore")) {
                 const ignore_tup = cfg.ignore;
-                const ignore_fields = @typeInfo(@TypeOf(ignore_tup)).@"struct".fields;
+                const ignore_fields = @typeInfo(@TypeOf(ignore_tup)).@"struct".field_names;
                 for (ignore_fields, 0..) |_, i| {
                     const ev: Event = ignore_tup[i];
                     if (accepted[si].contains(ev)) {
-                        @compileError("event ." ++ @tagName(ev) ++ " from ." ++ sf.name ++
+                        @compileError("event ." ++ @tagName(ev) ++ " from ." ++ state_name ++
                             " is both permitted and ignored");
                     }
                     ignored[si].insert(ev);
@@ -421,7 +420,7 @@ pub fn Build(
 
         pub fn advance(state: *State, ctx: Context) AdvanceResult {
             const current = state.*;
-            const si = @intFromEnum(current);
+            const si = @backingInt(current);
             for (tables.autos[si]) |a| {
                 if (!a.guard(ctx)) continue;
                 fireTransition(current, a.dest, a.on_exit, a.on_enter, state, ctx);
@@ -432,8 +431,8 @@ pub fn Build(
 
         pub fn dispatch(event: Event, state: *State, ctx: Context) DispatchResult {
             const current = state.*;
-            const si = @intFromEnum(current);
-            const ei = @intFromEnum(event);
+            const si = @backingInt(current);
+            const ei = @backingInt(event);
 
             const p = tables.permits[si][ei] orelse {
                 if (tables.ignored[si].contains(event)) return .ignored;
@@ -451,21 +450,21 @@ pub fn Build(
         /// Run on_entry for the initial state. Call once after attaching
         /// the component so initial entry effects fire.
         pub fn enter(s: State, ctx: Context) void {
-            if (tables.actions[@intFromEnum(s)].on_entry) |a| a(ctx);
+            if (tables.actions[@backingInt(s)].on_entry) |a| a(ctx);
         }
 
         /// EnumSet of events permitted from `state` (does not include
         /// `ignore`d events). For UI: "which buttons should be enabled?".
         pub fn acceptedEvents(s: State) EventSet {
-            return tables.accepted[@intFromEnum(s)];
+            return tables.accepted[@backingInt(s)];
         }
 
         /// EnumSet of events that are *declared* from `state` —
         /// permitted ∪ ignored. For UI: "which buttons should NOT show
         /// a `not_declared` error if pressed?".
         pub fn declaredEvents(s: State) EventSet {
-            var u = tables.accepted[@intFromEnum(s)];
-            u.setUnion(tables.ignored[@intFromEnum(s)]);
+            var u = tables.accepted[@backingInt(s)];
+            u.setUnion(tables.ignored[@backingInt(s)]);
             return u;
         }
 
@@ -480,11 +479,11 @@ pub fn Build(
             // Stateless order: per-state on_exit -> per-transition on_exit
             // -> state mutation -> per-transition on_enter -> new
             // per-state on_entry.
-            if (tables.actions[@intFromEnum(from)].on_exit) |a| a(ctx);
+            if (tables.actions[@backingInt(from)].on_exit) |a| a(ctx);
             if (transition_on_exit) |a| a(ctx);
             state.* = to;
             if (transition_on_enter) |a| a(ctx);
-            if (tables.actions[@intFromEnum(to)].on_entry) |a| a(ctx);
+            if (tables.actions[@backingInt(to)].on_entry) |a| a(ctx);
         }
     };
 }
@@ -630,4 +629,53 @@ test "variant_d: enter() runs on_entry for initial state" {
 
     SleepMachine.enter(SleepMachine.initial, .{ .log = &log });
     try testing.expectEqualStrings("C", log.items);
+}
+
+// Zig 0.17: `@hasDecl` only sees `pub` declarations. v2 never probes
+// user types with `@hasDecl` — callbacks reach the machine as function
+// VALUES inside the spec literal, and optional spec keys are probed
+// with `@hasField` (visibility-independent, and typos are rejected by
+// `assertOnlyKnownFields`). So a callback declared without `pub` is
+// still wired and still runs. This test pins that: if a future change
+// starts discovering callbacks by decl name, non-`pub` ones would be
+// skipped silently and this fails.
+test "variant_d: non-pub callbacks are wired (no @hasDecl discovery)" {
+    const Ctx = struct { hits: *u8 };
+    const private = struct {
+        fn guard(_: Ctx) bool {
+            return true;
+        }
+        fn bump(c: Ctx) void {
+            c.hits.* += 1;
+        }
+    };
+    comptime {
+        std.debug.assert(!@hasDecl(private, "guard"));
+        std.debug.assert(!@hasDecl(private, "bump"));
+    }
+    const S = enum { a, b };
+    const E = enum { go };
+    const M = Build(S, E, Ctx, .{
+        .initial = .a,
+        .states = .{
+            .a = .{
+                .on_exit = private.bump,
+                .permit = .{
+                    .{ E.go, S.b, .{ .guard = private.guard, .on_exit = private.bump, .on_enter = private.bump } },
+                },
+            },
+            .b = .{
+                .on_entry = private.bump,
+                .auto = .{.{ private.guard, S.a }},
+            },
+        },
+    });
+
+    var hits: u8 = 0;
+    var s: S = .a;
+    try testing.expect(M.dispatch(.go, &s, .{ .hits = &hits }) == .fired);
+    try testing.expectEqual(S.b, s);
+    try testing.expectEqual(@as(u8, 4), hits);
+    try testing.expect(M.advance(&s, .{ .hits = &hits }) == .fired);
+    try testing.expectEqual(S.a, s);
 }
