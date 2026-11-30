@@ -73,7 +73,7 @@ Three entry points, same underlying machine:
 - **Dense State / Event enums.** State and Event must be plain
   `enum { … }` declarations (dense, zero-based tags). The dispatch
   table is a raw `[state_count][event_count]` array indexed by
-  `@intFromEnum`, so custom or sparse tag values would index past the
+  `@backingInt`, so custom or sparse tag values would index past the
   array. Sparse enums fail compilation with a clear message naming the
   offending variant.
 - **Exhaustiveness on State.** Every variant must appear as a field of
