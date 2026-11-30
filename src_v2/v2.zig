@@ -630,3 +630,52 @@ test "variant_d: enter() runs on_entry for initial state" {
     SleepMachine.enter(SleepMachine.initial, .{ .log = &log });
     try testing.expectEqualStrings("C", log.items);
 }
+
+// Zig 0.17: `@hasDecl` only sees `pub` declarations. v2 never probes
+// user types with `@hasDecl` — callbacks reach the machine as function
+// VALUES inside the spec literal, and optional spec keys are probed
+// with `@hasField` (visibility-independent, and typos are rejected by
+// `assertOnlyKnownFields`). So a callback declared without `pub` is
+// still wired and still runs. This test pins that: if a future change
+// starts discovering callbacks by decl name, non-`pub` ones would be
+// skipped silently and this fails.
+test "variant_d: non-pub callbacks are wired (no @hasDecl discovery)" {
+    const Ctx = struct { hits: *u8 };
+    const private = struct {
+        fn guard(_: Ctx) bool {
+            return true;
+        }
+        fn bump(c: Ctx) void {
+            c.hits.* += 1;
+        }
+    };
+    comptime {
+        std.debug.assert(!@hasDecl(private, "guard"));
+        std.debug.assert(!@hasDecl(private, "bump"));
+    }
+    const S = enum { a, b };
+    const E = enum { go };
+    const M = Build(S, E, Ctx, .{
+        .initial = .a,
+        .states = .{
+            .a = .{
+                .on_exit = private.bump,
+                .permit = .{
+                    .{ E.go, S.b, .{ .guard = private.guard, .on_exit = private.bump, .on_enter = private.bump } },
+                },
+            },
+            .b = .{
+                .on_entry = private.bump,
+                .auto = .{.{ private.guard, S.a }},
+            },
+        },
+    });
+
+    var hits: u8 = 0;
+    var s: S = .a;
+    try testing.expect(M.dispatch(.go, &s, .{ .hits = &hits }) == .fired);
+    try testing.expectEqual(S.b, s);
+    try testing.expectEqual(@as(u8, 4), hits);
+    try testing.expect(M.advance(&s, .{ .hits = &hits }) == .fired);
+    try testing.expectEqual(S.a, s);
+}
