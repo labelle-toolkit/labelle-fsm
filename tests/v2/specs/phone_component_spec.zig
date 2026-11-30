@@ -168,21 +168,21 @@ test "Save: JSON output contains data fields, no FSM decls" {
     const json = aw.written();
 
     // State enum serializes as its tag string, not its integer value.
-    try testing.expect(std.mem.indexOf(u8, json, "\"state\": \"in_call\"") != null);
+    try testing.expect(std.mem.find(u8, json, "\"state\": \"in_call\"") != null);
 
     // Booleans serialize as the JSON literals.
-    try testing.expect(std.mem.indexOf(u8, json, "\"line_open\": true") != null);
-    try testing.expect(std.mem.indexOf(u8, json, "\"dial_cancelled\": false") != null);
-    try testing.expect(std.mem.indexOf(u8, json, "\"remote_hung_up\": true") != null);
+    try testing.expect(std.mem.find(u8, json, "\"line_open\": true") != null);
+    try testing.expect(std.mem.find(u8, json, "\"dial_cancelled\": false") != null);
+    try testing.expect(std.mem.find(u8, json, "\"remote_hung_up\": true") != null);
 
     // FSM decls must NOT appear in the payload. They're decls, not
     // fields, so serde.writeComponent (which iterates @typeInfo fields)
     // shouldn't see them — this test makes that property explicit.
-    try testing.expect(std.mem.indexOf(u8, json, "Machine") == null);
-    try testing.expect(std.mem.indexOf(u8, json, "_fsm") == null);
-    try testing.expect(std.mem.indexOf(u8, json, "guards") == null);
-    try testing.expect(std.mem.indexOf(u8, json, "actions") == null);
-    try testing.expect(std.mem.indexOf(u8, json, "Event") == null);
+    try testing.expect(std.mem.find(u8, json, "Machine") == null);
+    try testing.expect(std.mem.find(u8, json, "_fsm") == null);
+    try testing.expect(std.mem.find(u8, json, "guards") == null);
+    try testing.expect(std.mem.find(u8, json, "actions") == null);
+    try testing.expect(std.mem.find(u8, json, "Event") == null);
     // `save` is a decl too — but the substring would collide with
     // something else. Skip explicit check.
 }

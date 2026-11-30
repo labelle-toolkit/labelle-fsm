@@ -165,17 +165,17 @@ test "Save: JSON output contains data fields, no FSM decls" {
     const json = aw.written();
 
     // State enum serializes as its tag string.
-    try testing.expect(std.mem.indexOf(u8, json, "\"state\": \"yellow\"") != null);
+    try testing.expect(std.mem.find(u8, json, "\"state\": \"yellow\"") != null);
 
     // Integer fields appear as numbers, not quoted.
-    try testing.expect(std.mem.indexOf(u8, json, "\"timer_ms\": 1234") != null);
-    try testing.expect(std.mem.indexOf(u8, json, "\"red_duration_ms\": 8000") != null);
+    try testing.expect(std.mem.find(u8, json, "\"timer_ms\": 1234") != null);
+    try testing.expect(std.mem.find(u8, json, "\"red_duration_ms\": 8000") != null);
 
     // FSM decls and the behavior namespace must NOT appear.
-    try testing.expect(std.mem.indexOf(u8, json, "Machine") == null);
-    try testing.expect(std.mem.indexOf(u8, json, "_fsm") == null);
-    try testing.expect(std.mem.indexOf(u8, json, "behavior") == null);
-    try testing.expect(std.mem.indexOf(u8, json, "Event") == null);
+    try testing.expect(std.mem.find(u8, json, "Machine") == null);
+    try testing.expect(std.mem.find(u8, json, "_fsm") == null);
+    try testing.expect(std.mem.find(u8, json, "behavior") == null);
+    try testing.expect(std.mem.find(u8, json, "Event") == null);
 }
 
 test "Save / load: restored Semaphore continues its cycle" {

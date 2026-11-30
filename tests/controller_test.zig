@@ -90,7 +90,7 @@ test "LabelleFsmState has the unique name (no collision with sibling plugins)" {
     // `@typeName` on a type does not force compilation of its fields,
     // so this stays resilient to labelle-core version skew.
     const name = @typeName(fsm.LabelleFsmState);
-    try std.testing.expect(std.mem.indexOf(u8, name, "LabelleFsmState") != null);
+    try std.testing.expect(std.mem.find(u8, name, "LabelleFsmState") != null);
 }
 
 test "Result carries the four-variant plugin-Controller shape" {
@@ -99,16 +99,16 @@ test "Result carries the four-variant plugin-Controller shape" {
     // Controllers whose APIs produce those outcomes. labelle-fsm
     // exposes all four so future mutator methods can grow into
     // rejecting / redundant states without changing the union shape.
-    const tag_fields = comptime std.meta.fields(fsm.Result);
+    const tag_names = @typeInfo(fsm.Result).@"union".field_names;
     var has_accepted = false;
     var has_redundant = false;
     var has_deferred = false;
     var has_rejected = false;
-    inline for (tag_fields) |f| {
-        if (std.mem.eql(u8, f.name, "accepted")) has_accepted = true;
-        if (std.mem.eql(u8, f.name, "redundant")) has_redundant = true;
-        if (std.mem.eql(u8, f.name, "deferred")) has_deferred = true;
-        if (std.mem.eql(u8, f.name, "rejected")) has_rejected = true;
+    inline for (tag_names) |name| {
+        if (std.mem.eql(u8, name, "accepted")) has_accepted = true;
+        if (std.mem.eql(u8, name, "redundant")) has_redundant = true;
+        if (std.mem.eql(u8, name, "deferred")) has_deferred = true;
+        if (std.mem.eql(u8, name, "rejected")) has_rejected = true;
     }
     try std.testing.expect(has_accepted);
     try std.testing.expect(has_redundant);
@@ -147,12 +147,7 @@ test "LabelleFsmState has a state_ptr field (type-erased storage)" {
     // Asserting the field's presence catches accidental removal
     // during future refactors.
     comptime {
-        const fields = std.meta.fields(fsm.LabelleFsmState);
-        var has_state_ptr = false;
-        for (fields) |f| {
-            if (std.mem.eql(u8, f.name, "state_ptr")) has_state_ptr = true;
-        }
-        std.debug.assert(has_state_ptr);
+        std.debug.assert(@hasField(fsm.LabelleFsmState, "state_ptr"));
     }
 }
 
