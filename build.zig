@@ -12,8 +12,8 @@ pub fn build(b: *std.Build) void {
     // declaration. The assembler `overrideImport`s a matching
     // `labelle-core` module into the plugin's build graph at game-
     // build time; this standalone dependency keeps `zig build test`
-    // self-contained. Pinned to the labelle-core Zig 0.16 migration
-    // branch until a released tag is available — see
+    // self-contained. Pinned to the released labelle-core v3.0.0
+    // (Zig 0.17.1) in `build.zig.zon` — see
     // `tests/controller_test.zig` for the shape-only test policy.
     const labelle_core_dep = b.dependency("labelle-core", .{
         .target = target,

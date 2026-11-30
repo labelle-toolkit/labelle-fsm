@@ -7,13 +7,13 @@
         // Needed at Controller module level for the `SavePolicy` enum
         // used on `LabelleFsmState.save_policy`, and for `Saveable` /
         // `serde` consumed by v2 component round-trip tests. Pinned to
-        // v1.13.0 (first tag with the Zig 0.16 migration landed). The
+        // v3.0.0 (first labelle-core release on Zig 0.17.1). The
         // assembler overrides this import to the game's chosen
         // labelle-core version at game-build time, so game builds pick
         // up whatever the game uses.
         .@"labelle-core" = .{
-            .url = "git+https://github.com/labelle-toolkit/labelle-core.git?ref=v1.13.0#a6516a2128a7fc1b7bebb467cf973188384d9dc1",
-            .hash = "labelle_core-1.13.0-OauRcPfTAQA1stEX2tEpNage5SiPaQnB-j40qY1yOA4S",
+            .url = "https://github.com/labelle-toolkit/labelle-core/archive/refs/tags/v3.0.0.tar.gz",
+            .hash = "labelle_core-3.0.0-OauRcEe0BwC1BFH2V78iHixmFD8WIoyqWA_-DlkjsXIO",
         },
     },
     .paths = .{
